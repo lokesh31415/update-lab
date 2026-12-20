@@ -1,0 +1,135 @@
+# Builds UpdateLab the way FerroSchem's release workflow builds FerroSchem (cargo-packager
+# 0.11.8, the same installer kinds and file names), signs latest.json, and publishes the release
+# at once so that releases/latest points at it.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PACKAGER_VERSION: "0.11.8"
+
+jobs:
+  desktop:
+    name: desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin, formats: "app,dmg" }
+          - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin, formats: "app,dmg" }
+          - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc, formats: wix }
+          - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc, formats: wix }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, formats: "deb,appimage" }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, formats: "deb,appimage" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal -t ${{ matrix.target }}
+          rustup default stable
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libgl1-mesa-dev libfuse2 file
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p update-lab
+
+      - name: Install cargo-packager
+        run: cargo install --locked cargo-packager --version "$CARGO_PACKAGER_VERSION"
+
+      - name: AppRun for the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          arch=$(uname -m)
+          tools="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/AppRun-$arch" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$arch"
+          chmod 755 "$tools/AppRun-$arch"
+
+      - name: Installers
+        run: >
+          cargo packager --release --target ${{ matrix.target }}
+          -p update-lab --formats ${{ matrix.formats }} --out-dir "$GITHUB_WORKSPACE/dist/packages"
+
+      - name: Portable archive
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          name="UpdateLab_${version}_${{ matrix.name }}"
+          bin=target/${{ matrix.target }}/release
+          mkdir -p "dist/$name" dist/upload
+          cp LICENSE NOTICE "dist/$name/"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp "$bin/update-lab.exe" "dist/$name/"
+            (cd dist && 7z a -tzip "upload/$name.zip" "$name" > /dev/null)
+          else
+            cp "$bin/update-lab" "dist/$name/"
+            tar -C dist -czf "dist/upload/$name.tar.gz" "$name"
+          fi
+
+      - name: Collect installers
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          base="UpdateLab_${version}_${{ matrix.name }}"
+          for ext in dmg msi deb AppImage; do
+            f=$(find dist/packages -maxdepth 2 -type f -name "*.${ext}" | head -1)
+            if [ -n "$f" ]; then cp "$f" "dist/upload/${base}.${ext}"; fi
+          done
+          ls -la dist/upload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: dist/upload/*
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: [desktop]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Signed update list
+        env:
+          FERROSCHEM_UPDATE_KEY: ${{ secrets.FERROSCHEM_UPDATE_KEY }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          repo_url="https://github.com/${{ github.repository }}"
+          cargo run --locked --release -p manifest -- update-manifest \
+            --dir artifacts --version "$version" --product update-lab --prefix UpdateLab \
+            --base-url "${repo_url}/releases/download/${GITHUB_REF_NAME}" \
+            --release-page "${repo_url}/releases/tag/${GITHUB_REF_NAME}" \
+            --changelog CHANGELOG.md --date "$(date -u +%Y-%m-%d)"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --latest \
+            --title "UpdateLab ${GITHUB_REF_NAME#v}" --notes-file ../CHANGELOG.md ./*

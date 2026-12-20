@@ -1,0 +1,25 @@
+[package]
+name = "ferroschem-update"
+publish = false
+# A copy of FerroSchem's crates/update; keep the two the same.
+description = "Update checks, signed release manifests and installing updates for the desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Minisign signatures on the release manifest (MIT, no dependencies).
+minisign-verify = "0.3"
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+# SHA-256 of downloaded installers, streamed (MIT OR Apache-2.0).
+sha2 = "0.10"
+ureq = "3"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

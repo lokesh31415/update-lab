@@ -1,0 +1,25 @@
+{
+  "files": [
+    {
+      "kind": "dmg",
+      "name": "FerroSchem_0.2.0_macos-arm64.dmg",
+      "platform": "macos-arm64",
+      "sha256": "3e251d279782d6b3aff8badc87bbb7c56ab11550d8441c03ae951d1c9d759274",
+      "size": 7,
+      "url": "https://example.org/r/FerroSchem_0.2.0_macos-arm64.dmg"
+    },
+    {
+      "kind": "msi",
+      "name": "FerroSchem_0.2.0_windows-x64.msi",
+      "platform": "windows-x64",
+      "sha256": "4a70fe9aa6436e02c2dea340fbd1e352e4ef2d8ce6ca52ad25d4b95471fc8bf2",
+      "size": 3,
+      "url": "https://example.org/r/FerroSchem_0.2.0_windows-x64.msi"
+    }
+  ],
+  "format": 1,
+  "notes": "",
+  "product": "ferroschem",
+  "release_page": "https://example.org/rel",
+  "version": "0.2.0"
+}

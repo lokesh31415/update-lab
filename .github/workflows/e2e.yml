@@ -1,0 +1,120 @@
+# Installs an older UpdateLab release with each installer kind, updates it to the newest
+# release with `update-lab --update-now`, and checks that the updated copy started again (it
+# writes its version to a marker file) and reports the new version.
+name: e2e
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Release to install first
+        default: v0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: ${{ matrix.name }} ${{ matrix.kind }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-15, kind: dmg }
+          - { name: macos-arm64, os: macos-15, kind: tar.gz }
+          - { name: macos-x64, os: macos-15-intel, kind: dmg }
+          - { name: windows-x64, os: windows-2025, kind: msi }
+          - { name: windows-x64, os: windows-2025, kind: zip }
+          - { name: windows-arm64, os: windows-11-arm, kind: msi }
+          - { name: linux-x64, os: ubuntu-22.04, kind: AppImage }
+          - { name: linux-x64, os: ubuntu-22.04, kind: tar.gz }
+          - { name: linux-x64, os: ubuntu-22.04, kind: deb }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, kind: AppImage }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ inputs.from }}
+      KIND: ${{ matrix.kind }}
+      PLATFORM: ${{ matrix.name }}
+    steps:
+      - name: Download the older release
+        run: |
+          gh release download "$FROM" -R "${{ github.repository }}" \
+            -p "UpdateLab_*_${PLATFORM}.${KIND}" -D pkg
+          ls -la pkg
+          latest=$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName)
+          echo "EXPECTED=${latest#v}" >> "$GITHUB_ENV"
+
+      - name: FUSE for the AppImage
+        if: matrix.kind == 'AppImage'
+        run: sudo apt-get update && sudo apt-get install -y libfuse2
+
+      - name: Install it
+        run: |
+          pkg=$(ls pkg/* | head -1)
+          apps="$RUNNER_TEMP/apps"
+          mkdir -p "$apps"
+          case "$KIND" in
+            dmg)
+              hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt" "$pkg"
+              cp -R "$RUNNER_TEMP/mnt/UpdateLab.app" "$apps/"
+              hdiutil detach "$RUNNER_TEMP/mnt"
+              exe="$apps/UpdateLab.app/Contents/MacOS/update-lab" ;;
+            tar.gz)
+              tar -xzf "$pkg" -C "$apps"
+              exe=$(ls -d "$apps"/UpdateLab_*)/update-lab ;;
+            zip)
+              7z x -o"$apps" "$pkg" > /dev/null
+              exe=$(ls -d "$apps"/UpdateLab_*)/update-lab.exe ;;
+            msi)
+              pwsh -NoProfile -Command "Start-Process msiexec -ArgumentList '/i', '$(cygpath -w "$pkg")', '/qn' -Wait"
+              exe="/c/Program Files/UpdateLab/update-lab.exe" ;;
+            AppImage)
+              cp "$pkg" "$apps/UpdateLab.AppImage"
+              chmod +x "$apps/UpdateLab.AppImage"
+              exe="$apps/UpdateLab.AppImage" ;;
+            deb)
+              sudo apt-get update
+              sudo apt-get install -y "./$pkg"
+              exe=/usr/bin/update-lab ;;
+          esac
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+          "$exe" --version
+          "$exe" --where
+
+      - name: The updated copy reports back here
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cfg="$APPDATA/update-lab"; marker=$(cygpath -w "$RUNNER_TEMP/marker.txt")
+          else
+            cfg="$HOME/.config/update-lab"; marker="$RUNNER_TEMP/marker.txt"
+          fi
+          mkdir -p "$cfg"
+          printf '%s' "$marker" > "$cfg/e2e-marker"
+
+      - name: Update
+        run: |
+          "$EXE" --update-now | tee update.log
+          if [ "$KIND" = deb ]; then
+            deb=$(find "$HOME" -name "UpdateLab_${EXPECTED}_${PLATFORM}.deb" | head -1)
+            echo "installing $deb, as the user would after the installer opened"
+            sudo apt-get install -y "$deb"
+          fi
+
+      - name: Check
+        run: |
+          if [ "$KIND" != deb ]; then
+            for i in $(seq 1 90); do
+              if grep -qx "$EXPECTED" "$RUNNER_TEMP/marker.txt" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            echo "marker: $(cat "$RUNNER_TEMP/marker.txt" 2>/dev/null || echo missing)"
+            grep -qx "$EXPECTED" "$RUNNER_TEMP/marker.txt"
+          fi
+          got=$("$EXE" --version)
+          echo "installed version: $got (expected $EXPECTED)"
+          [ "$got" = "$EXPECTED" ]
