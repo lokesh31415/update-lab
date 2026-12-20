@@ -24,7 +24,8 @@ jobs:
           - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin, formats: "app,dmg" }
           - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin, formats: "app,dmg" }
           - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc, formats: wix }
-          - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc, formats: wix }
+          # WiX 3 (cargo-packager 0.11) cannot build ARM64 installers: the portable zip only.
+          - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc, formats: "" }
           - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, formats: "deb,appimage" }
           - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, formats: "deb,appimage" }
     runs-on: ${{ matrix.os }}
@@ -63,6 +64,7 @@ jobs:
           chmod 755 "$tools/AppRun-$arch"
 
       - name: Installers
+        if: matrix.formats != ''
         run: >
           cargo packager --release --target ${{ matrix.target }}
           -p update-lab --formats ${{ matrix.formats }} --out-dir "$GITHUB_WORKSPACE/dist/packages"

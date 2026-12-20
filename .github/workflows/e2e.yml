@@ -25,7 +25,7 @@ jobs:
           - { name: macos-x64, os: macos-15-intel, kind: dmg }
           - { name: windows-x64, os: windows-2025, kind: msi }
           - { name: windows-x64, os: windows-2025, kind: zip }
-          - { name: windows-arm64, os: windows-11-arm, kind: msi }
+          - { name: windows-arm64, os: windows-11-arm, kind: zip }
           - { name: linux-x64, os: ubuntu-22.04, kind: AppImage }
           - { name: linux-x64, os: ubuntu-22.04, kind: tar.gz }
           - { name: linux-x64, os: ubuntu-22.04, kind: deb }
