@@ -86,9 +86,26 @@ impl PackageKind {
 }
 
 /// The release platform name of this computer, as used in installer names.
+///
+/// An Intel build running on Apple silicon through Rosetta updates to the
+/// Apple silicon build: Rosetta is going away, and macOS warns that the Intel
+/// copy will stop opening.
 #[must_use]
 pub fn platform_name() -> Option<&'static str> {
-    platform_for(std::env::consts::OS, std::env::consts::ARCH)
+    let arch = if cfg!(all(target_os = "macos", target_arch = "x86_64")) && under_rosetta() {
+        "aarch64"
+    } else {
+        std::env::consts::ARCH
+    };
+    platform_for(std::env::consts::OS, arch)
+}
+
+/// Whether this process is an Intel program translated by Rosetta.
+fn under_rosetta() -> bool {
+    std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "sysctl.proc_translated"])
+        .output()
+        .is_ok_and(|out| out.stdout.trim_ascii() == b"1")
 }
 
 pub(crate) fn platform_for(os: &str, arch: &str) -> Option<&'static str> {
