@@ -28,6 +28,9 @@ binaries = [{ path = "update-lab", main = true }]
 
 [package.metadata.packager.macos]
 minimum-system-version = "11.0"
+# Ad-hoc signature over the whole bundle. Without it, a downloaded (quarantined) copy is
+# reported as "damaged" on Apple silicon instead of "unidentified developer".
+signing-identity = "-"
 
 [package.metadata.packager.deb]
 depends = ["libxkbcommon-x11-0", "libgl1"]

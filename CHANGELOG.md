@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.3] - 2026-12-20
+
+### Fixed
+- macOS: the app bundle is signed as a whole (ad-hoc), so a browser download is no longer called damaged.
+
 ## [0.1.2] - 2026-12-20
 
 ### Fixed

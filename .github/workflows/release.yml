@@ -69,6 +69,13 @@ jobs:
           cargo packager --release --target ${{ matrix.target }}
           -p update-lab --formats ${{ matrix.formats }} --out-dir "$GITHUB_WORKSPACE/dist/packages"
 
+      - name: The app bundle is signed as a whole
+        if: runner.os == 'macOS'
+        run: |
+          app=$(find dist/packages -maxdepth 2 -name "*.app" -type d | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Signature|Sealed Resources"
+
       - name: Portable archive
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)

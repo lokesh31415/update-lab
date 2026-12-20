@@ -169,7 +169,10 @@ fn installation_is_detected_from_where_the_program_runs() {
         "c:\\program files\\FerroSchem\\ferroschem-desktop.exe",
     ] {
         assert!(
-            matches!(detect(exe, &env("windows")), Installation::WindowsMsi { .. }),
+            matches!(
+                detect(exe, &env("windows")),
+                Installation::WindowsMsi { .. }
+            ),
             "{exe}"
         );
     }
