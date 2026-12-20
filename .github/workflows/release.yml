@@ -88,6 +88,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           base="UpdateLab_${version}_${{ matrix.name }}"
+          mkdir -p dist/packages
           for ext in dmg msi deb AppImage; do
             f=$(find dist/packages -maxdepth 2 -type f -name "*.${ext}" | head -1)
             if [ -n "$f" ]; then cp "$f" "dist/upload/${base}.${ext}"; fi
