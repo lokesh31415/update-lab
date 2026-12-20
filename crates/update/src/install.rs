@@ -57,7 +57,13 @@ impl Installation {
     pub fn detect_current() -> Self {
         match std::env::current_exe() {
             Ok(exe) => {
-                let exe = exe.canonicalize().unwrap_or(exe);
+                // On Windows this would give the `\\?\C:\...` form, which no
+                // program folder matches; the path is already absolute there.
+                let exe = if cfg!(windows) {
+                    exe
+                } else {
+                    exe.canonicalize().unwrap_or(exe)
+                };
                 Self::detect(&exe, &DetectEnv::current(), |p| p.is_file())
             }
             Err(e) => Self::Manual {
@@ -113,7 +119,7 @@ impl Installation {
         if env.os == "linux" && (dir.starts_with("/usr/bin") || dir.starts_with("/usr/lib")) {
             return Self::Deb;
         }
-        if env.os == "windows" && env.program_dirs.iter().any(|p| exe.starts_with(p)) {
+        if env.os == "windows" && env.program_dirs.iter().any(|p| windows_inside(exe, p)) {
             return Self::WindowsMsi {
                 exe: exe.to_path_buf(),
             };
@@ -169,6 +175,21 @@ fn not_installed() -> Installation {
                  update itself."
             .to_owned(),
     }
+}
+
+/// Whether `path` lies in the folder `dir`, Windows style: no `\\?\` prefix,
+/// either slash, any case.
+fn windows_inside(path: &Path, dir: &Path) -> bool {
+    let norm = |p: &Path| {
+        let text = p.to_string_lossy().replace('/', "\\").to_lowercase();
+        let text = text.strip_prefix("\\\\?\\").unwrap_or(&text).to_owned();
+        text.trim_end_matches('\\').to_owned()
+    };
+    let (path, dir) = (norm(path), norm(dir));
+    !dir.is_empty()
+        && path.len() > dir.len()
+        && path.starts_with(&dir)
+        && path.as_bytes().get(dir.len()) == Some(&b'\\')
 }
 
 /// The `.app` folder around a program at `X.app/Contents/MacOS/<exe>`.

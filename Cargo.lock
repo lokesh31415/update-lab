@@ -791,7 +791,7 @@ dependencies = [
 
 [[package]]
 name = "ferroschem-update"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "minisign-verify",
  "semver",
@@ -1449,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "manifest"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "minisign",
  "serde_json",
@@ -2800,7 +2800,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update-lab"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "eframe",
  "ferroschem-update",

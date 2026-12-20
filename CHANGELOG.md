@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-20
+
+### Fixed
+- Windows: copies installed by the .msi were not recognised.
+
 ## [0.1.1] - 2026-12-20
 
 ### Changed

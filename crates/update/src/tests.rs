@@ -161,13 +161,22 @@ fn installation_is_detected_from_where_the_program_runs() {
         detect("/usr/bin/ferroschem-desktop", &env("linux")),
         Installation::Deb
     );
-    if cfg!(windows) {
-        let exe = "C:\\Program Files\\FerroSchem\\ferroschem-desktop.exe";
-        assert!(matches!(
-            detect(exe, &env("windows")),
-            Installation::WindowsMsi { .. }
-        ));
+    // A program folder matches however Windows spells the path (this bug
+    // made installed copies look unknown on Windows).
+    for exe in [
+        "C:\\Program Files\\FerroSchem\\ferroschem-desktop.exe",
+        "\\\\?\\C:\\Program Files\\FerroSchem\\ferroschem-desktop.exe",
+        "c:\\program files\\FerroSchem\\ferroschem-desktop.exe",
+    ] {
+        assert!(
+            matches!(detect(exe, &env("windows")), Installation::WindowsMsi { .. }),
+            "{exe}"
+        );
     }
+    assert!(matches!(
+        detect("C:\\Program Files Extra\\x.exe", &env("windows")),
+        Installation::Manual { .. }
+    ));
 }
 
 /// Serve `body` once over plain HTTP on this computer.
